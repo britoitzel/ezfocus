@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActionButton } from "@/components/action-button";
+import { getWeekTopics, OPEN_STATUSES } from "@/lib/quizzes";
 import { requireUser } from "@/lib/supabase/server";
+import { currentWeek } from "@/lib/weeks";
+import { quizMeNow } from "../quizzes/actions";
 
 export const metadata: Metadata = { title: "Today | EZFocus" };
 
@@ -13,21 +17,42 @@ function formatTime(time: string) {
   }).format(new Date(Date.UTC(2000, 0, 1, hours, minutes)));
 }
 
+const QUIZ_NOTE: Record<string, string> = {
+  due: "Ready when you are",
+  in_progress: "Pick up where you left off",
+  missed: "Still here whenever you want it",
+};
+
 export default async function DashboardPage() {
   const { supabase, user } = await requireUser();
-  const [profile, courses] = await Promise.all([
+  const [profile, courses, quizzes] = await Promise.all([
     supabase
       .from("profiles")
       .select("study_start, study_end, quizzes_per_day, timezone")
       .eq("id", user.id)
       .single(),
     supabase.from("courses").select("id", { count: "exact", head: true }),
+    supabase
+      .from("quizzes")
+      .select("id, status, topics(name), courses(name)")
+      .in("status", OPEN_STATUSES)
+      .order("scheduled_for", { ascending: false }),
   ]);
   if (profile.error) throw profile.error;
   if (courses.error) throw courses.error;
+  if (quizzes.error) throw quizzes.error;
 
   const { study_start, study_end, quizzes_per_day, timezone } = profile.data;
   const count = courses.count ?? 0;
+  const topics = await getWeekTopics(supabase, currentWeek(timezone));
+  const quizMeNowButton = (quiet: boolean) => (
+    <ActionButton
+      action={quizMeNow}
+      label="Quiz me now"
+      pendingLabel="Getting your quiz…"
+      quiet={quiet}
+    />
+  );
 
   return (
     <>
@@ -41,11 +66,42 @@ export default async function DashboardPage() {
               Add a course
             </Link>
           </>
-        ) : (
+        ) : quizzes.data.length > 0 ? (
+          <>
+            <h2 className="text-xl font-bold">Your quizzes</h2>
+            <ul className="mt-2 divide-y divide-line">
+              {quizzes.data.map((quiz) => {
+                const topic = quiz.topics as unknown as { name: string } | null;
+                const course = quiz.courses as unknown as { name: string };
+                return (
+                  <li key={quiz.id} className="flex items-center justify-between gap-4 py-4">
+                    <div className="min-w-0 break-words">
+                      <h3 className="font-semibold">{topic?.name ?? "Exam practice"}</h3>
+                      <p className="text-muted">{course.name}</p>
+                      <p className="text-muted">{QUIZ_NOTE[quiz.status]}</p>
+                    </div>
+                    <Link href={`/quizzes/${quiz.id}`} className="btn shrink-0">
+                      {quiz.status === "in_progress" ? "Continue" : "Start"}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            {topics.length > 0 && <div className="mt-3">{quizMeNowButton(true)}</div>}
+          </>
+        ) : topics.length > 0 ? (
           <>
             <h2 className="text-xl font-bold">No quizzes right now</h2>
+            <p className="mt-1 mb-5 text-muted">
+              Got a few minutes? Try a short quiz on this week&apos;s material.
+            </p>
+            {quizMeNowButton(false)}
+          </>
+        ) : (
+          <>
+            <h2 className="text-xl font-bold">Add this week&apos;s material</h2>
             <p className="mt-1 text-muted">
-              You have {count} {count === 1 ? "course" : "courses"} set up.
+              Upload your slides or paste your notes, and we&apos;ll write the questions.
             </p>
             <Link href="/materials/new" className="btn mt-5 w-full sm:w-auto">
               Add class material
