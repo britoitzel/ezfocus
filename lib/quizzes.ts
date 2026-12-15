@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { WEEKLY_QUIZ_SIZE } from "./config";
-import { pickQuestions } from "./pick-questions";
+import { EXAM_MODE_DAYS, EXAM_QUIZ_SIZE, WEEKLY_QUIZ_SIZE } from "./config";
+import { pickExamQuestions, pickQuestions } from "./pick-questions";
+import { addDays } from "./weeks";
 
 // These take the student's id because the cron tick runs without row level security.
 
@@ -41,16 +42,48 @@ export async function pickTopic(supabase: SupabaseClient, userId: string, topics
   return ranked.sort((a, b) => a.order - b.order)[0].topic;
 }
 
-// Creates a quiz for now, or for later when `scheduledFor` is set. Uses saved questions only, never Gemini.
+type QuizOptions = {
+  retry?: { id: string; question_ids: string[] };
+  scheduledFor?: Date;
+};
+
+// Saves a quiz for now, or for later when `scheduledFor` is set.
+async function insertQuiz(
+  supabase: SupabaseClient,
+  values: {
+    user_id: string;
+    course_id: string;
+    kind: "weekly" | "exam";
+    topic_id?: string;
+    exam_id?: string;
+    question_ids: string[];
+  },
+  { retry, scheduledFor }: QuizOptions,
+): Promise<string> {
+  const { data, error } = await supabase
+    .from("quizzes")
+    .insert({
+      ...values,
+      retry_of: retry?.id ?? null,
+      ...(scheduledFor
+        ? { status: "scheduled", scheduled_for: scheduledFor.toISOString() }
+        : { status: "due", notified_at: new Date().toISOString() }),
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+const createdAt = (quiz: unknown) => (quiz as { created_at: string }).created_at;
+
+// Uses saved questions only, never Gemini.
 export async function createWeeklyQuiz(
   supabase: SupabaseClient,
   userId: string,
   topic: Topic,
-  { retry, scheduledFor }: {
-    retry?: { id: string; question_ids: string[] };
-    scheduledFor?: Date;
-  } = {},
-): Promise<string> {
+  options: QuizOptions = {},
+) {
   const { data: questions, error } = await supabase
     .from("questions")
     .select("id")
@@ -67,30 +100,104 @@ export async function createWeeklyQuiz(
     .in("question_id", questionIds);
   if (answersError) throw answersError;
 
-  const { data: quiz, error: quizError } = await supabase
-    .from("quizzes")
-    .insert({
+  return insertQuiz(
+    supabase,
+    {
       user_id: userId,
       course_id: topic.course_id,
       kind: "weekly",
       topic_id: topic.id,
-      retry_of: retry?.id ?? null,
       question_ids: pickQuestions(
         questionIds,
         answers.map(({ question_id, is_correct, quizzes }) => ({
           question_id,
           is_correct,
-          answered_at: (quizzes as unknown as { created_at: string }).created_at,
+          answered_at: createdAt(quizzes),
         })),
         WEEKLY_QUIZ_SIZE,
-        retry?.question_ids,
+        options.retry?.question_ids,
       ),
-      ...(scheduledFor
-        ? { status: "scheduled", scheduled_for: scheduledFor.toISOString() }
-        : { status: "due", notified_at: new Date().toISOString() }),
-    })
-    .select("id")
-    .single();
-  if (quizError) throw quizError;
-  return quiz.id;
+    },
+    options,
+  );
+}
+
+export type Exam = { id: string; course_id: string; weeks: string[] };
+
+// Saved questions from the weeks an exam covers.
+async function getExamQuestions(
+  supabase: SupabaseClient,
+  userId: string,
+  exam: Exam,
+  limit = 1000,
+) {
+  const { data, error } = await supabase
+    .from("questions")
+    .select("id, topic_id, topics!inner(course_id, week_start)")
+    .eq("user_id", userId)
+    .eq("topics.course_id", exam.course_id)
+    .in("topics.week_start", exam.weeks)
+    .limit(limit);
+  if (error) throw error;
+  return data.map(({ id, topic_id }) => ({ id: id as string, topic_id: topic_id as string }));
+}
+
+// The nearest exam per course that is close enough for exam mode and has questions.
+export async function getActiveExams(supabase: SupabaseClient, userId: string, today: string) {
+  const { data, error } = await supabase
+    .from("exams")
+    .select("id, course_id, weeks")
+    .eq("user_id", userId)
+    .gte("exam_date", today)
+    .lte("exam_date", addDays(today, EXAM_MODE_DAYS))
+    .order("exam_date");
+  if (error) throw error;
+
+  const active = new Map<string, Exam>();
+  for (const exam of data as Exam[]) {
+    if (active.has(exam.course_id)) continue;
+    const questions = await getExamQuestions(supabase, userId, exam, 1);
+    if (questions.length > 0) active.set(exam.course_id, exam);
+  }
+  return active;
+}
+
+// Returns null when the exam's weeks have no saved questions yet.
+export async function createExamQuiz(
+  supabase: SupabaseClient,
+  userId: string,
+  exam: Exam,
+  options: QuizOptions = {},
+) {
+  const questions = await getExamQuestions(supabase, userId, exam);
+  if (questions.length === 0) return null;
+
+  const { data: answers, error } = await supabase
+    .from("quiz_answers")
+    .select("question_id, is_correct, questions!inner(topic_id), quizzes!inner(created_at, course_id)")
+    .eq("user_id", userId)
+    .eq("quizzes.course_id", exam.course_id);
+  if (error) throw error;
+
+  return insertQuiz(
+    supabase,
+    {
+      user_id: userId,
+      course_id: exam.course_id,
+      kind: "exam",
+      exam_id: exam.id,
+      question_ids: pickExamQuestions(
+        questions,
+        answers.map(({ question_id, is_correct, questions, quizzes }) => ({
+          question_id,
+          is_correct,
+          topic_id: (questions as unknown as { topic_id: string }).topic_id,
+          answered_at: createdAt(quizzes),
+        })),
+        EXAM_QUIZ_SIZE,
+        options.retry?.question_ids,
+      ),
+    },
+    options,
+  );
 }

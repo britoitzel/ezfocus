@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/dashboard", label: "Today" },
   { href: "/courses", label: "Courses" },
+  { href: "/progress", label: "Progress" },
   { href: "/settings", label: "Settings" },
 ];
 
 export function NavLinks() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex gap-1">
+    <nav aria-label="Main" className="flex w-full justify-between sm:w-auto sm:gap-1">
       {LINKS.map(({ href, label }) => {
         const active = pathname.startsWith(href);
         return (

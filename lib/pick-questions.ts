@@ -33,3 +33,49 @@ export function pickQuestions(
     .slice(0, size);
   return shuffle(picked);
 }
+
+const WEAK_SHARE = 0.6;
+
+type ExamAnswer = PastAnswer & { topic_id: string };
+
+// The lowest-scoring topics by saved answers. Untried and perfect topics are never weak.
+export function weakestTopics(answers: ExamAnswer[], topicCount: number) {
+  const totals = new Map<string, { correct: number; total: number }>();
+  for (const { topic_id, is_correct } of answers) {
+    const entry = totals.get(topic_id) ?? { correct: 0, total: 0 };
+    entry.total++;
+    if (is_correct) entry.correct++;
+    totals.set(topic_id, entry);
+  }
+  return [...totals]
+    .map(([id, { correct, total }]) => ({ id, accuracy: correct / total }))
+    .filter(({ accuracy }) => accuracy < 1)
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, Math.max(2, Math.ceil(topicCount / 3)))
+    .map(({ id }) => id);
+}
+
+// About 60% from the weakest topics and the rest from the other topics.
+// If one side runs out, the other fills the gap.
+export function pickExamQuestions(
+  questions: { id: string; topic_id: string }[],
+  answers: ExamAnswer[],
+  size: number,
+  avoid: string[] = [],
+) {
+  const inScope = new Set(questions.map((question) => question.topic_id));
+  const weak = new Set(
+    weakestTopics(
+      answers.filter((answer) => inScope.has(answer.topic_id)),
+      inScope.size,
+    ),
+  );
+  const ids = (isWeak: boolean) =>
+    questions.filter(({ topic_id }) => weak.has(topic_id) === isWeak).map(({ id }) => id);
+
+  const picked = pickQuestions(ids(true), answers, Math.round(size * WEAK_SHARE), avoid);
+  picked.push(...pickQuestions(ids(false), answers, size - picked.length, avoid));
+  const left = questions.map(({ id }) => id).filter((id) => !picked.includes(id));
+  picked.push(...pickQuestions(left, answers, size - picked.length, avoid));
+  return shuffle(picked);
+}

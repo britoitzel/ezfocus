@@ -28,7 +28,7 @@ export function isPushEndpoint(endpoint: string) {
 export async function sendQuizPush(
   supabase: SupabaseClient,
   userId: string,
-  quiz: { id: string; topic: string },
+  quiz: { id: string; topic?: string; exam?: string },
 ) {
   const { data: subscriptions, error } = await supabase
     .from("push_subscriptions")
@@ -41,7 +41,9 @@ export async function sendQuizPush(
 
   const payload = JSON.stringify({
     title: "Quiz time",
-    body: `A short quiz on ${quiz.topic} is ready.`,
+    body: quiz.topic
+      ? `A short quiz on ${quiz.topic} is ready.`
+      : `Your practice for ${quiz.exam ?? "your exam"} is ready.`,
     url: `/quizzes/${quiz.id}`,
     tag: quiz.id,
   });

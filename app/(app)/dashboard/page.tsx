@@ -35,7 +35,7 @@ export default async function DashboardPage() {
     supabase.from("courses").select("id", { count: "exact", head: true }),
     supabase
       .from("quizzes")
-      .select("id, status, topics(name), courses(name)")
+      .select("id, status, topics(name), exams(title), courses(name)")
       .in("status", OPEN_STATUSES)
       .order("scheduled_for", { ascending: false }),
   ]);
@@ -73,11 +73,14 @@ export default async function DashboardPage() {
             <ul className="mt-2 divide-y divide-line">
               {quizzes.data.map((quiz) => {
                 const topic = quiz.topics as unknown as { name: string } | null;
+                const exam = quiz.exams as unknown as { title: string } | null;
                 const course = quiz.courses as unknown as { name: string };
                 return (
                   <li key={quiz.id} className="py-4">
                     <div className="min-w-0 break-words">
-                      <h3 className="font-semibold">{topic?.name ?? "Exam practice"}</h3>
+                      <h3 className="font-semibold">
+                        {exam ? `${exam.title} practice` : topic?.name}
+                      </h3>
                       <p className="text-muted">{course.name}</p>
                       <p className="text-muted">{QUIZ_NOTE[quiz.status]}</p>
                     </div>

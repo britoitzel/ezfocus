@@ -1,9 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MISSED_AFTER_HOURS } from "./config";
 import { sendQuizPush } from "./push";
-import { createWeeklyQuiz, getWeekTopics, pickTopic } from "./quizzes";
+import {
+  createExamQuiz,
+  createWeeklyQuiz,
+  getActiveExams,
+  getWeekTopics,
+  pickTopic,
+} from "./quizzes";
 import { localNow, pickStudyTimes, toUtc } from "./study-times";
-import { currentWeek } from "./weeks";
+import { addDays, currentWeek } from "./weeks";
 
 type Profile = {
   id: string;
@@ -14,6 +20,28 @@ type Profile = {
   quizzes_per_day: number;
   last_scheduled_on: string | null;
 };
+
+// The course with the fewest quizzes in the past week, so one exam never crowds
+// out the student's other courses. Ties are broken at random.
+async function pickCourse(
+  supabase: SupabaseClient,
+  userId: string,
+  courseIds: string[],
+  today: string,
+) {
+  const { data, error } = await supabase
+    .from("quizzes")
+    .select("course_id")
+    .eq("user_id", userId)
+    .gte("created_at", addDays(today, -7));
+  if (error) throw error;
+  return courseIds
+    .map((id) => ({
+      id,
+      order: data.filter((quiz) => quiz.course_id === id).length + Math.random(),
+    }))
+    .sort((a, b) => a.order - b.order)[0].id;
+}
 
 // Plans today's quizzes for one student, once per local day.
 async function scheduleToday(supabase: SupabaseClient, profile: Profile) {
@@ -31,7 +59,9 @@ async function scheduleToday(supabase: SupabaseClient, profile: Profile) {
 
   // Without material there is nothing to plan yet, so look again next minute.
   const topics = await getWeekTopics(supabase, userId, currentWeek(timezone));
-  if (topics.length === 0) return 0;
+  const exams = await getActiveExams(supabase, userId, today.date);
+  const courseIds = [...new Set([...topics.map((topic) => topic.course_id), ...exams.keys()])];
+  if (courseIds.length === 0) return 0;
 
   // Claim the day first, so overlapping ticks never plan it twice.
   const claim = supabase
@@ -49,10 +79,17 @@ async function scheduleToday(supabase: SupabaseClient, profile: Profile) {
   let created = 0;
   try {
     for (const minutes of times) {
-      // One at a time, so each quiz gets the topic with the fewest so far.
-      await createWeeklyQuiz(supabase, userId, await pickTopic(supabase, userId, topics), {
-        scheduledFor: toUtc(today.date, minutes, timezone),
-      });
+      // One at a time, so courses and topics with the fewest quizzes come first.
+      const options = { scheduledFor: toUtc(today.date, minutes, timezone) };
+      const courseId = await pickCourse(supabase, userId, courseIds, today.date);
+      const exam = exams.get(courseId);
+      if (exam) {
+        await createExamQuiz(supabase, userId, exam, options);
+      } else {
+        const courseTopics = topics.filter((topic) => topic.course_id === courseId);
+        const topic = await pickTopic(supabase, userId, courseTopics);
+        await createWeeklyQuiz(supabase, userId, topic, options);
+      }
       created++;
     }
   } catch (error) {
@@ -75,14 +112,15 @@ async function releaseDue(supabase: SupabaseClient, userId: string) {
     .eq("user_id", userId)
     .eq("status", "scheduled")
     .lte("scheduled_for", now)
-    .select("id, topics(name)");
+    .select("id, topics(name), exams(title)");
   if (error) throw error;
 
   await Promise.all(
     quizzes.map((quiz) =>
       sendQuizPush(supabase, userId, {
         id: quiz.id,
-        topic: (quiz.topics as unknown as { name: string } | null)?.name ?? "your exam topics",
+        topic: (quiz.topics as unknown as { name: string } | null)?.name,
+        exam: (quiz.exams as unknown as { title: string } | null)?.title,
       }),
     ),
   );

@@ -6,7 +6,14 @@ import { z } from "zod";
 import type { FormState } from "@/components/action-form";
 import { PASS_SCORE, SNOOZE_MINUTES } from "@/lib/config";
 import { sendQuizPush } from "@/lib/push";
-import { createWeeklyQuiz, getWeekTopics, OPEN_STATUSES, pickTopic } from "@/lib/quizzes";
+import {
+  createExamQuiz,
+  createWeeklyQuiz,
+  getWeekTopics,
+  OPEN_STATUSES,
+  pickTopic,
+  type Exam,
+} from "@/lib/quizzes";
 import { requireUser } from "@/lib/supabase/server";
 import { currentWeek } from "@/lib/weeks";
 
@@ -43,9 +50,8 @@ export async function retryQuiz(quizId: string): Promise<FormState> {
   try {
     const { data: quiz, error } = await supabase
       .from("quizzes")
-      .select("id, topic_id, course_id, question_ids")
+      .select("id, kind, topic_id, course_id, question_ids, exams(id, course_id, weeks)")
       .eq("id", quizId)
-      .eq("kind", "weekly")
       .eq("status", "completed")
       .eq("passed", false)
       .maybeSingle();
@@ -60,14 +66,18 @@ export async function retryQuiz(quizId: string): Promise<FormState> {
       .in("status", OPEN_STATUSES)
       .limit(1);
     if (openError) throw openError;
-    retryId =
+    const newId =
       open[0]?.id ??
-      (await createWeeklyQuiz(
-        supabase,
-        user.id,
-        { id: quiz.topic_id, course_id: quiz.course_id },
-        { retry: quiz },
-      ));
+      (quiz.kind === "exam"
+        ? await createExamQuiz(supabase, user.id, quiz.exams as unknown as Exam, { retry: quiz })
+        : await createWeeklyQuiz(
+            supabase,
+            user.id,
+            { id: quiz.topic_id, course_id: quiz.course_id },
+            { retry: quiz },
+          ));
+    if (!newId) return { error: START_FAILED };
+    retryId = newId;
   } catch (error) {
     console.error("Starting a retry failed", error);
     return { error: START_FAILED };

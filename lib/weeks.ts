@@ -4,7 +4,7 @@ const WEEKS_BACK = 16;
 const toDate = (week: string) => new Date(`${week}T00:00:00Z`);
 const toISO = (date: Date) => date.toISOString().slice(0, 10);
 
-function addDays(day: string, days: number) {
+export function addDays(day: string, days: number) {
   return toISO(new Date(toDate(day).getTime() + days * DAY_MS));
 }
 

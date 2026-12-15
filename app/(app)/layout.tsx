@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-2">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between px-4 py-2">
           <Link href="/dashboard" className="flex min-h-11 items-center font-bold text-primary">
             EZFocus
           </Link>

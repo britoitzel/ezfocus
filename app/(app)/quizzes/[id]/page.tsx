@@ -24,7 +24,7 @@ export default async function QuizPage({ params }: PageProps<"/quizzes/[id]">) {
   const { supabase } = await requireUser();
   const { data: quiz, error } = await supabase
     .from("quizzes")
-    .select("id, status, score, passed, question_ids, topics(name), courses(name)")
+    .select("id, status, score, passed, question_ids, topics(name), exams(title), courses(name)")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -45,13 +45,16 @@ export default async function QuizPage({ params }: PageProps<"/quizzes/[id]">) {
     .map((questionId) => questionRows.data.find((question) => question.id === questionId))
     .filter((question): question is Question => Boolean(question));
   const answers = answerRows.data;
-  const topic = (quiz.topics as unknown as { name: string } | null)?.name ?? "Quiz";
+  const exam = quiz.exams as unknown as { title: string } | null;
+  const heading = exam
+    ? `${exam.title} practice`
+    : ((quiz.topics as unknown as { name: string } | null)?.name ?? "Quiz");
   const course = (quiz.courses as unknown as { name: string }).name;
 
   return (
     <>
       <p className="break-words text-muted">{course}</p>
-      <h1 className="mt-1 text-2xl font-bold break-words">{topic}</h1>
+      <h1 className="mt-1 text-2xl font-bold break-words">{heading}</h1>
       {quiz.status === "completed" ? (
         <Results
           quizId={quiz.id}
