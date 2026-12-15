@@ -78,10 +78,10 @@ export async function createStudySet(material: string): Promise<StudySet> {
         systemInstruction: INSTRUCTIONS,
         responseMimeType: "application/json",
         responseJsonSchema: z.toJSONSchema(studySetSchema),
-        // 503 means the model was briefly too busy to start, so wait and ask again.
+        // 503 means the model was briefly too busy to start, so keep asking for about two minutes.
         httpOptions: {
           timeout: 120_000,
-          retryOptions: { attempts: 4, initialDelay: 3, httpStatusCodes: [503] },
+          retryOptions: { attempts: 6, initialDelay: 3, httpStatusCodes: [503] },
         },
       },
     });

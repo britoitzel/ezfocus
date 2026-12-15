@@ -46,7 +46,7 @@ export function ProcessingStatus({ materialId, status }: { materialId: string; s
       <div>
         <h2 className="text-xl font-bold">Writing your questions</h2>
         <p className="mt-1 text-muted">
-          This usually takes about a minute. Once it has started, you can leave and come back.
+          This usually takes a minute or two. Once it has started, you can leave and come back.
         </p>
       </div>
     </div>
