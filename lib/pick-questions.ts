@@ -1,6 +1,6 @@
 export type PastAnswer = { question_id: string; is_correct: boolean; answered_at: string };
 
-function shuffle<T>(items: T[]) {
+export function shuffle<T>(items: T[]) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
