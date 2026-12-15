@@ -20,8 +20,13 @@ export default async function CoursesPage() {
       ) : (
         <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
           {courses.map((course) => (
-            <li key={course.id} className="break-words px-5 py-4 text-lg font-semibold">
-              {course.name}
+            <li key={course.id}>
+              <Link
+                href={`/courses/${course.id}`}
+                className="block break-words px-5 py-4 text-lg font-semibold hover:text-primary"
+              >
+                {course.name}
+              </Link>
             </li>
           ))}
         </ul>

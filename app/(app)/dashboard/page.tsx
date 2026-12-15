@@ -47,8 +47,8 @@ export default async function DashboardPage() {
             <p className="mt-1 text-muted">
               You have {count} {count === 1 ? "course" : "courses"} set up.
             </p>
-            <Link href="/courses" className="btn mt-5 w-full sm:w-auto">
-              View courses
+            <Link href="/materials/new" className="btn mt-5 w-full sm:w-auto">
+              Add class material
             </Link>
           </>
         )}
