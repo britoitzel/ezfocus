@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --color-page: #f2f6f7;
+  --color-ink: #17292f;
+  --color-muted: #51656c;
+  --color-line: #cbd8dc;
+  --color-primary: #14596b;
+  --color-primary-dark: #0e4453;
+  --color-soft: #dcebef;
+}
+
+@theme inline {
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl bg-primary px-6 py-3 font-semibold text-white hover:bg-primary-dark disabled:cursor-wait disabled:opacity-60;
+  }
+  .btn-quiet {
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-white px-6 py-3 font-semibold text-ink hover:border-primary;
+  }
+  .field {
+    @apply mt-1.5 block min-h-12 w-full rounded-xl border border-line bg-white px-4 py-2.5 text-ink;
+  }
+  .label {
+    @apply block font-semibold;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-white p-5 sm:p-6;
+  }
+  .notice {
+    @apply rounded-xl bg-soft px-4 py-3 text-primary-dark;
+  }
+  .notice-error {
+    @apply rounded-xl bg-[#fbeedd] px-4 py-3 text-[#6b3f0c];
+  }
+}
