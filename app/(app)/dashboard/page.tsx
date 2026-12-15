@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
+import { Notifications } from "@/components/notifications";
 import { getWeekTopics, OPEN_STATUSES } from "@/lib/quizzes";
 import { requireUser } from "@/lib/supabase/server";
 import { currentWeek } from "@/lib/weeks";
-import { quizMeNow } from "../quizzes/actions";
+import { quizMeNow, snoozeQuiz } from "../quizzes/actions";
 
 export const metadata: Metadata = { title: "Today | EZFocus" };
 
@@ -44,7 +45,7 @@ export default async function DashboardPage() {
 
   const { study_start, study_end, quizzes_per_day, timezone } = profile.data;
   const count = courses.count ?? 0;
-  const topics = await getWeekTopics(supabase, currentWeek(timezone));
+  const topics = await getWeekTopics(supabase, user.id, currentWeek(timezone));
   const quizMeNowButton = (quiet: boolean) => (
     <ActionButton
       action={quizMeNow}
@@ -74,15 +75,25 @@ export default async function DashboardPage() {
                 const topic = quiz.topics as unknown as { name: string } | null;
                 const course = quiz.courses as unknown as { name: string };
                 return (
-                  <li key={quiz.id} className="flex items-center justify-between gap-4 py-4">
+                  <li key={quiz.id} className="py-4">
                     <div className="min-w-0 break-words">
                       <h3 className="font-semibold">{topic?.name ?? "Exam practice"}</h3>
                       <p className="text-muted">{course.name}</p>
                       <p className="text-muted">{QUIZ_NOTE[quiz.status]}</p>
                     </div>
-                    <Link href={`/quizzes/${quiz.id}`} className="btn shrink-0">
-                      {quiz.status === "in_progress" ? "Continue" : "Start"}
-                    </Link>
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      <Link href={`/quizzes/${quiz.id}`} className="btn">
+                        {quiz.status === "in_progress" ? "Continue" : "Start"}
+                      </Link>
+                      {quiz.status === "due" && (
+                        <ActionButton
+                          action={snoozeQuiz.bind(null, quiz.id)}
+                          label="Snooze 30 min"
+                          pendingLabel="Snoozing…"
+                          quiet
+                        />
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -119,6 +130,7 @@ export default async function DashboardPage() {
           Change study plan
         </Link>
       </section>
+      <Notifications />
     </>
   );
 }

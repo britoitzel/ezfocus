@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/components/action-form";
-import { PASS_SCORE } from "@/lib/config";
+import { PASS_SCORE, SNOOZE_MINUTES } from "@/lib/config";
+import { sendQuizPush } from "@/lib/push";
 import { createWeeklyQuiz, getWeekTopics, OPEN_STATUSES, pickTopic } from "@/lib/quizzes";
 import { requireUser } from "@/lib/supabase/server";
 import { currentWeek } from "@/lib/weeks";
@@ -22,9 +23,11 @@ export async function quizMeNow(): Promise<FormState> {
       .single();
     if (error) throw error;
 
-    const topics = await getWeekTopics(supabase, currentWeek(profile.timezone));
+    const topics = await getWeekTopics(supabase, user.id, currentWeek(profile.timezone));
     if (topics.length === 0) return { error: "Add this week's material first, then try again." };
-    quizId = await createWeeklyQuiz(supabase, await pickTopic(supabase, topics));
+    const topic = await pickTopic(supabase, user.id, topics);
+    quizId = await createWeeklyQuiz(supabase, user.id, topic);
+    await sendQuizPush(supabase, user.id, { id: quizId, topic: topic.name });
   } catch (error) {
     console.error("Starting a quiz failed", error);
     return { error: START_FAILED };
@@ -34,7 +37,7 @@ export async function quizMeNow(): Promise<FormState> {
 }
 
 export async function retryQuiz(quizId: string): Promise<FormState> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   if (!z.uuid().safeParse(quizId).success) return { error: START_FAILED };
   let retryId: string;
   try {
@@ -59,13 +62,38 @@ export async function retryQuiz(quizId: string): Promise<FormState> {
     if (openError) throw openError;
     retryId =
       open[0]?.id ??
-      (await createWeeklyQuiz(supabase, { id: quiz.topic_id, course_id: quiz.course_id }, quiz));
+      (await createWeeklyQuiz(
+        supabase,
+        user.id,
+        { id: quiz.topic_id, course_id: quiz.course_id },
+        { retry: quiz },
+      ));
   } catch (error) {
     console.error("Starting a retry failed", error);
     return { error: START_FAILED };
   }
   revalidatePath("/", "layout");
   redirect(`/quizzes/${retryId}`);
+}
+
+// Moves a due quiz to later. The cron tick brings it back with a new push.
+export async function snoozeQuiz(quizId: string): Promise<FormState> {
+  const { supabase } = await requireUser();
+  const failed = { error: "That didn't snooze. Please try again." };
+  if (!z.uuid().safeParse(quizId).success) return failed;
+
+  const { error } = await supabase
+    .from("quizzes")
+    .update({
+      status: "scheduled",
+      scheduled_for: new Date(Date.now() + SNOOZE_MINUTES * 60_000).toISOString(),
+      notified_at: null,
+    })
+    .eq("id", quizId)
+    .eq("status", "due");
+  if (error) return failed;
+  revalidatePath("/", "layout");
+  return {};
 }
 
 const answerSchema = z.object({
