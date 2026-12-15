@@ -14,5 +14,8 @@ export const TOPICS_PER_MATERIAL = 4;
 export const QUESTIONS_PER_TOPIC = 8;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024; // matches the storage bucket limit
 
+// Used only while GEMINI_MODEL is too busy to answer.
+export const GEMINI_BACKUP_MODEL = "gemini-3.1-flash-lite";
+
 export const AI_LIMIT_MESSAGE =
   "EZFocus has hit its free AI limit for now. Your saved quizzes still work.";

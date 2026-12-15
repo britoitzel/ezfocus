@@ -1,6 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
+import { ApiError, GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import { z } from "zod";
-import { QUESTIONS_PER_TOPIC, TOPICS_PER_MATERIAL } from "./config";
+import { GEMINI_BACKUP_MODEL, QUESTIONS_PER_TOPIC, TOPICS_PER_MATERIAL } from "./config";
 import { shuffle } from "./pick-questions";
 
 // Server only. Callers must check that the student is signed in first.
@@ -66,24 +66,39 @@ Return exactly ${TOPICS_PER_MATERIAL} topics with exactly ${QUESTIONS_PER_TOPIC}
 - Don't use "all of the above" or "none of the above", and don't put letters or numbers in front of choices.
 - Use the same language as the material.`;
 
-// One Gemini call. Asks once more only if the reply doesn't match the format.
-export async function createStudySet(material: string): Promise<StudySet> {
+// Asks the main model, and the backup if the main one stays too busy (503).
+async function generate(contents: string, config: GenerateContentConfig) {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL!,
-      contents: material,
+  const ask = (model: string) =>
+    ai.models.generateContent({
+      model,
+      contents,
       config: {
-        systemInstruction: INSTRUCTIONS,
-        responseMimeType: "application/json",
-        responseJsonSchema: z.toJSONSchema(studySetSchema),
-        // 503 means the model was briefly too busy to start, so keep asking for about two minutes.
+        ...config,
+        // Waits about 20 seconds in total before giving up on a busy model.
         httpOptions: {
           timeout: 120_000,
-          retryOptions: { attempts: 6, initialDelay: 3, httpStatusCodes: [503] },
+          retryOptions: { attempts: 4, initialDelay: 3, httpStatusCodes: [503] },
         },
       },
+    });
+
+  try {
+    return await ask(process.env.GEMINI_MODEL!);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 503) throw error;
+    console.warn("Gemini is busy, so the backup model is answering");
+    return ask(GEMINI_BACKUP_MODEL);
+  }
+}
+
+// One Gemini call. Asks once more only if the reply doesn't match the format.
+export async function createStudySet(material: string): Promise<StudySet> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const response = await generate(material, {
+      systemInstruction: INSTRUCTIONS,
+      responseMimeType: "application/json",
+      responseJsonSchema: z.toJSONSchema(studySetSchema),
     });
 
     try {
