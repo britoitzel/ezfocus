@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { ConfirmDelete } from "@/components/confirm-delete";
 import { isStalled } from "@/lib/materials";
 import { requireUser } from "@/lib/supabase/server";
 import { formatWeek } from "@/lib/weeks";
+import { removeMaterial } from "../actions";
 import { ProcessingStatus, RetryButton } from "./processing";
 
 export const metadata: Metadata = { title: "Class material | EZFocus" };
@@ -58,10 +60,20 @@ export default async function MaterialPage({ params }: PageProps<"/materials/[id
       </section>
       <Link
         href={`/courses/${material.course_id}`}
-        className="mt-4 inline-block py-2 font-semibold text-primary underline"
+        className="mt-4 block w-fit py-2 font-semibold text-primary underline"
       >
         Back to course
       </Link>
+      {(material.status !== "processing" || stalled) && (
+        <div className="mt-4">
+          <ConfirmDelete
+            action={removeMaterial.bind(null, material.id)}
+            label="Delete this material"
+            title={`Delete ${material.title}?`}
+            warning="This deletes its uploaded file and questions, along with your scores on topics that only came from it. It can't be undone."
+          />
+        </div>
+      )}
     </>
   );
 }

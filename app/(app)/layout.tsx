@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <NavLinks />
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-4 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">{children}</main>
       {!user.user_metadata.timezone_set && <DetectTimezone />}
     </>
   );

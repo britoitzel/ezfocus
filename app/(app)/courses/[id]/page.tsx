@@ -118,8 +118,14 @@ export default async function CoursePage({ params }: PageProps<"/courses/[id]">)
         </section>
       ))}
       <Link
-        href="/courses"
+        href={`/courses/${id}/edit`}
         className="mt-6 block w-fit py-2 font-semibold text-primary underline"
+      >
+        Rename or delete course
+      </Link>
+      <Link
+        href="/courses"
+        className=" block w-fit py-2 font-semibold text-primary underline"
       >
         Back to courses
       </Link>

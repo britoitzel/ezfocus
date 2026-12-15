@@ -146,3 +146,63 @@ export async function processMaterial(supabase: SupabaseClient, id: string) {
   }
   return true;
 }
+
+// Deletes a material, its file and its questions. Returns its course id, or
+// null while its questions are still being written.
+export async function deleteMaterial(supabase: SupabaseClient, id: string) {
+  const { data: material, error } = await supabase
+    .from("materials")
+    .select("course_id, storage_path, status, error")
+    .eq("id", id)
+    .single();
+  if (error) throw error;
+  if (material.status === "processing" && !isStalled(material)) return null;
+
+  const [questions, quizzes] = await Promise.all([
+    supabase.from("questions").select("id, topic_id").eq("material_id", id),
+    supabase
+      .from("quizzes")
+      .select("id, question_ids")
+      .eq("course_id", material.course_id)
+      .neq("status", "completed"),
+  ]);
+  if (questions.error) throw questions.error;
+  if (quizzes.error) throw quizzes.error;
+
+  if (material.storage_path) {
+    const { error } = await supabase.storage.from("materials").remove([material.storage_path]);
+    if (error) throw error;
+  }
+
+  // Unfinished quizzes must not keep questions that are about to disappear.
+  const deleted = new Set(questions.data.map((question) => question.id));
+  for (const quiz of quizzes.data as { id: string; question_ids: string[] }[]) {
+    const left = quiz.question_ids.filter((questionId) => !deleted.has(questionId));
+    if (left.length === quiz.question_ids.length) continue;
+    const { error } =
+      left.length > 0
+        ? await supabase.from("quizzes").update({ question_ids: left }).eq("id", quiz.id)
+        : await supabase.from("quizzes").delete().eq("id", quiz.id);
+    if (error) throw error;
+  }
+
+  // The database deletes the questions and their answers along with it.
+  const { error: deleteError } = await supabase.from("materials").delete().eq("id", id);
+  if (deleteError) throw deleteError;
+
+  // Other material from the same week can share a topic, so only remove empty ones.
+  const topicIds = [...new Set(questions.data.map((question) => question.topic_id as string))];
+  if (topicIds.length > 0) {
+    const { data: topics, error } = await supabase
+      .from("topics")
+      .select("id, questions(id)")
+      .in("id", topicIds);
+    if (error) throw error;
+    const empty = topics.filter((topic) => topic.questions.length === 0).map((topic) => topic.id);
+    if (empty.length > 0) {
+      const { error } = await supabase.from("topics").delete().in("id", empty);
+      if (error) throw error;
+    }
+  }
+  return material.course_id as string;
+}

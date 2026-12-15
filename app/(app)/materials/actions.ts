@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { FormState } from "@/components/action-form";
 import { MIN_MATERIAL_CHARS } from "@/lib/config";
 import { cleanText } from "@/lib/extract-text";
+import { deleteMaterial } from "@/lib/materials";
 import { requireUser } from "@/lib/supabase/server";
 import { isWeekStart } from "@/lib/weeks";
 
@@ -64,4 +67,22 @@ export async function createMaterial(
 
   revalidatePath("/", "layout");
   return { id: data.id };
+}
+
+export async function removeMaterial(id: string): Promise<FormState> {
+  const { supabase } = await requireUser();
+  if (!z.uuid().safeParse(id).success) return { error: "We couldn't find that material." };
+
+  let courseId: string | null;
+  try {
+    courseId = await deleteMaterial(supabase, id);
+  } catch (error) {
+    console.error("Deleting material failed", error);
+    return { error: "Your material wasn't deleted. Please try again." };
+  }
+  if (!courseId) {
+    return { error: "We're still writing questions for this one. Try again in a few minutes." };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/courses/${courseId}`);
 }

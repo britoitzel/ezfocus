@@ -61,7 +61,8 @@ export default async function QuizPage({ params }: PageProps<"/quizzes/[id]">) {
           score={Number(quiz.score)}
           passed={quiz.passed}
           correct={answers.filter((answer) => answer.is_correct).length}
-          total={questions.length}
+          total={quiz.question_ids.length}
+          hasDeleted={questions.length < quiz.question_ids.length}
           wrong={questions.flatMap((question) => {
             const answer = answers.find(({ question_id }) => question_id === question.id);
             return answer && !answer.is_correct
@@ -88,6 +89,7 @@ function Results({
   passed,
   correct,
   total,
+  hasDeleted,
   wrong,
 }: {
   quizId: string;
@@ -95,6 +97,7 @@ function Results({
   passed: boolean;
   correct: number;
   total: number;
+  hasDeleted: boolean;
   wrong: (Question & { selected_index: number })[];
 }) {
   return (
@@ -105,7 +108,9 @@ function Results({
           {score === 100 ? "Every single one. Nice work!" : passed ? "You passed!" : "Good practice"}
         </h2>
         <p className="mt-1 text-muted">
-          You got {correct} of {total} right.
+          {hasDeleted
+            ? "Some of these questions came from material you deleted."
+            : `You got ${correct} of ${total} right.`}
           {!passed && " Look over the answers below, then have another go when you're ready."}
         </p>
         <div className="mt-5 flex flex-col gap-3">

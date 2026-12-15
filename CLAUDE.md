@@ -1,6 +1,6 @@
 # EZFocus
 
-Study web app for college students, especially those with ADHD. Students upload each week's class material, get short AI-written quizzes at random times inside their study hours, prepare for exams with longer mixed quizzes, and unlock a mode where they teach the topic to an AI student.
+Study web app for college students, especially those with ADHD. Students upload each week's class material, get short AI-written quizzes at random times inside their study hours, and prepare for exams with longer mixed quizzes.
 
 This is a class project due the same day it is built. Prefer the simplest thing that works. Do not add features, libraries or abstractions that are not listed here.
 
@@ -11,7 +11,7 @@ This is a class project due the same day it is built. Prefer the simplest thing 
 - Gemini API through `@google/genai`, free tier only. Model name comes from `GEMINI_MODEL`
 - `unpdf` for PDF text, `jszip` for PPTX text, `web-push` for notifications, `zod` for validating AI output
 
-The database already exists and matches `schema.sql`. Read that file before writing any query. If a change is needed, write the SQL in a new file under `sql/` and ask me to run it.
+The database already exists and matches `schema.sql`. Read that file before writing any query. If a change is needed, write the SQL in a new file under `sql/` and ask me to run it. The `teach_sessions` table is unused. Leave it alone.
 
 ## Environment variables
 
@@ -33,20 +33,21 @@ PASS_SCORE = 70            // EZFocus says "above 70%" and "must score 70%": tre
 WEEKLY_QUIZ_SIZE = 5
 EXAM_QUIZ_SIZE = 15
 EXAM_MODE_DAYS = 7         // exam mode starts this many days before the exam
-TEACH_UNLOCK_STREAK = 3    // consecutive completed quizzes on one topic
-TEACH_UNLOCK_SCORE = 100
-TEACH_MAX_TURNS = 6        // student explanations per session
 MISSED_AFTER_HOURS = 3
 MAX_MATERIAL_CHARS = 40000
 ```
 
 ## Behavior
 
+### Courses
+- Students can rename a course, and delete it after a confirmation. Deleting a course also deletes its uploaded files, materials, questions, quizzes, scores and exams.
+
 ### Materials
 - The browser uploads PDF or PPTX files straight to the private `materials` bucket at `<user id>/<uuid>-<safe name>`. Files never pass through a Vercel function.
 - There is also a "paste text" option. It must always work, because it is the fallback for scanned files.
 - A server route downloads the file, extracts text, trims to `MAX_MATERIAL_CHARS`, and makes ONE Gemini call returning JSON: 4 topics with 8 multiple-choice questions each (4 choices, correct index, one-sentence explanation). Validate with zod, retry once if invalid, then save.
 - If less than 300 characters are extracted, mark the material `failed` and suggest pasting text.
+- Students can delete a material after a confirmation. This also deletes its uploaded file, its questions and their answers, and any topic left with no questions. Quizzes that haven't been finished drop the deleted questions.
 - The upload screen says: "Your material is processed by Google's Gemini API free tier, and Google may use it to improve its products. Don't upload anything confidential."
 
 ### Weekly quizzes
@@ -70,16 +71,11 @@ MAX_MATERIAL_CHARS = 40000
 - Within `EXAM_MODE_DAYS` of the exam, scheduled quizzes for that course become exam quizzes: `EXAM_QUIZ_SIZE` questions across the selected weeks, about 60% from the student's weakest topics by saved accuracy. An exam quiz can also be started by hand at any time.
 - The progress page shows accuracy per topic and recent scores.
 
-### Teach mode
-- A topic unlocks when its last `TEACH_UNLOCK_STREAK` completed weekly quizzes each scored at least `TEACH_UNLOCK_SCORE`. Show progress toward it, for example "2 of 3 perfect quizzes".
-- The AI student is curious, knows nothing about the subject, asks one short question at a time, and never explains the topic itself.
-- After `TEACH_MAX_TURNS` explanations, or when the student ends early after at least two, one Gemini call grades the transcript against the source text and returns a 0 to 100 score, a summary, strengths, and improvements.
-
 ### When Gemini fails
 On a rate limit or error, keep what the student typed and show: "EZFocus has hit its free AI limit for now. Your saved quizzes still work." Never show a raw error.
 
 ## Design
-Calm and low-clutter, one main action per screen, large tap targets, friendly short copy. Quizzes show one question at a time with a progress bar. Everything must work on a phone. Never shame the student for a missed or failed quiz.
+Calm and low-clutter, one main action per screen, large tap targets, friendly short copy. Quizzes show one question at a time with a progress bar. Everything must work on a phone. Never shame the student for a missed or failed quiz. Every page, including login, has a footer that says exactly "Made for MIS325."
 
 ## Working style
 - Build only the step I ask for. When it is done, run `npm run build`, fix every error, and tell me exactly what to click to test it.
