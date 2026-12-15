@@ -126,7 +126,7 @@ export async function answerQuestion(
   try {
     const [quiz, question] = await Promise.all([
       supabase.from("quizzes").select("question_ids, status").eq("id", quizId).single(),
-      supabase.from("questions").select("correct_index").eq("id", questionId).single(),
+      supabase.from("questions").select("correct_index, choices").eq("id", questionId).single(),
     ]);
     if (quiz.error) throw quiz.error;
     if (question.error) throw question.error;
@@ -137,7 +137,11 @@ export async function answerQuestion(
       revalidatePath("/", "layout");
       return {};
     }
-    if (!OPEN_STATUSES.includes(status) || !question_ids.includes(questionId)) {
+    if (
+      !OPEN_STATUSES.includes(status) ||
+      !question_ids.includes(questionId) ||
+      selectedIndex >= question.data.choices.length // True/false has only 2 choices.
+    ) {
       return { error: SAVE_FAILED };
     }
 

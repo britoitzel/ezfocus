@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { EXAM_MODE_DAYS, EXAM_QUIZ_SIZE, WEEKLY_QUIZ_SIZE } from "./config";
-import { pickExamQuestions, pickQuestions } from "./pick-questions";
+import {
+  EXAM_MODE_DAYS,
+  EXAM_QUIZ_SIZE,
+  MAX_TRUE_FALSE_PER_WEEKLY_QUIZ,
+  WEEKLY_QUIZ_SIZE,
+} from "./config";
+import { isTrueFalse, pickExamQuestions, pickQuestions } from "./pick-questions";
 import { addDays } from "./weeks";
 
 // These take the student's id because the cron tick runs without row level security.
@@ -86,7 +91,7 @@ export async function createWeeklyQuiz(
 ) {
   const { data: questions, error } = await supabase
     .from("questions")
-    .select("id")
+    .select("id, choices")
     .eq("user_id", userId)
     .eq("topic_id", topic.id);
   if (error) throw error;
@@ -116,6 +121,10 @@ export async function createWeeklyQuiz(
         })),
         WEEKLY_QUIZ_SIZE,
         options.retry?.question_ids,
+        {
+          ids: questions.filter(({ choices }) => isTrueFalse(choices)).map(({ id }) => id),
+          max: MAX_TRUE_FALSE_PER_WEEKLY_QUIZ,
+        },
       ),
     },
     options,

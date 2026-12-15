@@ -11,7 +11,7 @@ This is a class project due the same day it is built. Prefer the simplest thing 
 - Gemini API through `@google/genai`, free tier only. Model name comes from `GEMINI_MODEL`
 - `unpdf` for PDF text, `jszip` for PPTX text, `web-push` for notifications, `zod` for validating AI output
 
-The database already exists and matches `schema.sql`. Read that file before writing any query. If a change is needed, write the SQL in a new file under `sql/` and ask me to run it. The `teach_sessions` table is unused. Leave it alone.
+The database already exists and matches `schema.sql` plus the changes in `sql/`. Read them before writing any query. If a change is needed, write the SQL in a new file under `sql/` and ask me to run it. The `teach_sessions` table is unused. Leave it alone.
 
 ## Environment variables
 
@@ -31,6 +31,7 @@ Values live in `.env.local` and in Vercel. Never print them, commit them, or ask
 ```ts
 PASS_SCORE = 70            // EZFocus says "above 70%" and "must score 70%": treat 70 as a pass
 WEEKLY_QUIZ_SIZE = 5
+MAX_TRUE_FALSE_PER_WEEKLY_QUIZ = 2
 EXAM_QUIZ_SIZE = 15
 EXAM_MODE_DAYS = 7         // exam mode starts this many days before the exam
 MISSED_AFTER_HOURS = 3
@@ -45,13 +46,14 @@ MAX_MATERIAL_CHARS = 40000
 ### Materials
 - The browser uploads PDF or PPTX files straight to the private `materials` bucket at `<user id>/<uuid>-<safe name>`. Files never pass through a Vercel function.
 - There is also a "paste text" option. It must always work, because it is the fallback for scanned files.
-- A server route downloads the file, extracts text, trims to `MAX_MATERIAL_CHARS`, and makes ONE Gemini call returning JSON: 4 topics with 8 multiple-choice questions each (4 choices, correct index, one-sentence explanation). Validate with zod, retry once if invalid, then save.
+- A server route downloads the file, extracts text, trims to `MAX_MATERIAL_CHARS`, and makes ONE Gemini call returning JSON: 4 topics with 8 questions each, in this order: 6 multiple-choice (4 choices) and 2 true/false (choices "True" and "False"). Every question is saved with its correct index and a one-sentence explanation. True/false statements mix true and false answers, and each is clearly one or the other. Validate with zod, retry once if invalid, then save.
 - If less than 300 characters are extracted, mark the material `failed` and suggest pasting text.
 - Students can delete a material after a confirmation. This also deletes its uploaded file, its questions and their answers, and any topic left with no questions. Quizzes that haven't been finished drop the deleted questions.
 - The upload screen says: "Your material is processed by Google's Gemini API free tier, and Google may use it to improve its products. Don't upload anything confidential."
 
 ### Weekly quizzes
 - Each quiz covers one topic from the current week and draws `WEEKLY_QUIZ_SIZE` questions from the saved bank. Never call Gemini to start a quiz.
+- Use at most `MAX_TRUE_FALSE_PER_WEEKLY_QUIZ` true/false questions in a quiz.
 - Prefer questions the student has not answered, then ones they got wrong, then the rest.
 - Grade on the server. Save each answer. `passed = score >= PASS_SCORE`.
 - The results page shows the score, every wrong answer with its explanation, and "Try again" when failed. A retry is a new quiz with `retry_of` set, and prefers different questions.

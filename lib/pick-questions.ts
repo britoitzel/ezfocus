@@ -9,13 +9,18 @@ export function shuffle<T>(items: T[]) {
   return result;
 }
 
+// Older questions and multiple choice have 4 choices. True/false has 2.
+export const isTrueFalse = (choices: unknown[]) => choices.length === 2;
+
 // New questions first, then ones last answered wrong, then the rest.
 // Questions in `avoid` (the quiz being retried) are used only when nothing else is left.
+// `limited` caps how many questions from one group, such as true/false, are used.
 export function pickQuestions(
   questionIds: string[],
   answers: PastAnswer[],
   size: number,
   avoid: string[] = [],
+  limited: { ids: string[]; max: number } = { ids: [], max: 0 },
 ) {
   const latest = new Map<string, PastAnswer>();
   for (const answer of answers) {
@@ -28,8 +33,10 @@ export function pickQuestions(
     const answer = latest.get(id);
     return (avoid.includes(id) ? 3 : 0) + (!answer ? 0 : answer.is_correct ? 2 : 1);
   };
+  let limitedUsed = 0;
   const picked = shuffle(questionIds)
     .sort((a, b) => rank(a) - rank(b))
+    .filter((id) => !limited.ids.includes(id) || limitedUsed++ < limited.max)
     .slice(0, size);
   return shuffle(picked);
 }

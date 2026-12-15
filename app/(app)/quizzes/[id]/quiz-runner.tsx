@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { isTrueFalse } from "@/lib/pick-questions";
 import { answerQuestion } from "../actions";
 
 export function QuizRunner({
@@ -76,6 +77,9 @@ export function QuizRunner({
       </div>
       <fieldset key={question.id} disabled={pending} className="card mt-5 min-w-0">
         <legend ref={promptRef} tabIndex={-1} className="float-left mb-4 w-full text-xl font-bold break-words outline-none">
+          {isTrueFalse(question.choices) && (
+            <span className="mb-1 block text-base font-normal text-muted">True or false?</span>
+          )}
           {question.prompt}
         </legend>
         <div className="clear-both space-y-3">

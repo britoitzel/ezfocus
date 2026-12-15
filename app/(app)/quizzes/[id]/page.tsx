@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
+import { isTrueFalse } from "@/lib/pick-questions";
 import { requireUser } from "@/lib/supabase/server";
 import { retryQuiz } from "../actions";
 import { QuizRunner } from "./quiz-runner";
@@ -138,6 +139,7 @@ function Results({
           <ul className="mt-3 space-y-4">
             {wrong.map((question) => (
               <li key={question.id} className="card break-words">
+                {isTrueFalse(question.choices) && <p className="text-muted">True or false?</p>}
                 <h3 className="font-bold">{question.prompt}</h3>
                 <dl className="mt-3 space-y-2">
                   <div>
