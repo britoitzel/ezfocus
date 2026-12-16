@@ -48,6 +48,7 @@ MAX_MATERIAL_CHARS = 40000
 - There is also a "paste text" option. It must always work, because it is the fallback for scanned files.
 - A server route downloads the file, extracts text, trims to `MAX_MATERIAL_CHARS`, and makes ONE Gemini call returning JSON: 4 topics with 8 questions each, in this order: 6 multiple-choice (4 choices) and 2 true/false (choices "True" and "False"). Every question is saved with its correct index and a one-sentence explanation. True/false statements mix true and false answers, and each is clearly one or the other. Validate with zod, retry once if invalid, then save.
 - If less than 300 characters are extracted, mark the material `failed` and suggest pasting text.
+- Students can review every question from a material and edit its text, choices, correct answer and explanation. The results page links each wrong answer to this. Changing the correct answer grades past answers again.
 - Students can delete a material after a confirmation. This also deletes its uploaded file, its questions and their answers, and any topic left with no questions. Quizzes that haven't been finished drop the deleted questions.
 - The upload screen says: "Your material is processed by Google's Gemini API free tier, and Google may use it to improve its products. Don't upload anything confidential."
 

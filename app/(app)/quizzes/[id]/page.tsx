@@ -16,6 +16,7 @@ type Question = {
   choices: string[];
   correct_index: number;
   explanation: string;
+  material_id: string | null;
 };
 
 export default async function QuizPage({ params }: PageProps<"/quizzes/[id]">) {
@@ -35,7 +36,7 @@ export default async function QuizPage({ params }: PageProps<"/quizzes/[id]">) {
   const [questionRows, answerRows] = await Promise.all([
     supabase
       .from("questions")
-      .select("id, prompt, choices, correct_index, explanation")
+      .select("id, prompt, choices, correct_index, explanation, material_id")
       .in("id", quiz.question_ids),
     supabase.from("quiz_answers").select("question_id, selected_index, is_correct").eq("quiz_id", id),
   ]);
@@ -154,6 +155,14 @@ function Results({
                   </div>
                 </dl>
                 <p className="notice mt-4">{question.explanation}</p>
+                {question.material_id && (
+                  <Link
+                    href={`/materials/${question.material_id}/questions#${question.id}`}
+                    className="mt-3 inline-block py-2 font-semibold text-primary underline"
+                  >
+                    Something wrong? Fix this question
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

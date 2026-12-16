@@ -81,7 +81,7 @@ async function saveStudySet(
 export async function processMaterial(supabase: SupabaseClient, id: string) {
   const { data: material, error } = await supabase
     .from("materials")
-    .select("id, course_id, week_start, storage_path, extracted_text, status, error")
+    .select("id, title, course_id, week_start, storage_path, extracted_text, status, error")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -123,7 +123,7 @@ export async function processMaterial(supabase: SupabaseClient, id: string) {
 
     let studySet: StudySet;
     try {
-      studySet = await createStudySet(text);
+      studySet = await createStudySet(material.title, text);
     } catch (error) {
       if (error instanceof InvalidAiOutputError) {
         throw new FriendlyError("The questions didn't come out right this time. Please try again.");

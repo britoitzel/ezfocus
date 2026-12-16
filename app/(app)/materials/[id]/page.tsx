@@ -106,7 +106,10 @@ async function ReadyMaterial({ materialId, courseId }: { materialId: string; cou
           </li>
         ))}
       </ul>
-      <Link href={`/materials/new?course=${courseId}`} className="btn mt-5 w-full">
+      <Link href={`/materials/${materialId}/questions`} className="btn mt-5 w-full">
+        Review questions
+      </Link>
+      <Link href={`/materials/new?course=${courseId}`} className="btn-quiet mt-3 w-full">
         Add more material
       </Link>
     </>

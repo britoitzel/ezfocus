@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { FormState } from "@/components/action-form";
-import { PASS_SCORE, SNOOZE_MINUTES } from "@/lib/config";
+import { SNOOZE_MINUTES } from "@/lib/config";
 import { sendQuizPush } from "@/lib/push";
 import {
   createExamQuiz,
   createWeeklyQuiz,
   getWeekTopics,
+  gradeQuiz,
   OPEN_STATUSES,
   pickTopic,
   type Exam,
@@ -164,16 +165,13 @@ export async function answerQuestion(
     if (answersError) throw answersError;
 
     const done = answers.length >= question_ids.length;
-    const correct = answers.filter((answer) => answer.is_correct).length;
-    const score = Math.round((correct / question_ids.length) * 100);
     const { error: updateError } = await supabase
       .from("quizzes")
       .update(
         done
           ? {
               status: "completed",
-              score,
-              passed: score >= PASS_SCORE,
+              ...gradeQuiz(answers, question_ids.length),
               completed_at: new Date().toISOString(),
             }
           : { status: "in_progress" },

@@ -3,6 +3,7 @@ import {
   EXAM_MODE_DAYS,
   EXAM_QUIZ_SIZE,
   MAX_TRUE_FALSE_PER_WEEKLY_QUIZ,
+  PASS_SCORE,
   WEEKLY_QUIZ_SIZE,
 } from "./config";
 import { isTrueFalse, pickExamQuestions, pickQuestions } from "./pick-questions";
@@ -209,4 +210,54 @@ export async function createExamQuiz(
     },
     options,
   );
+}
+
+// Grades past answers to one question again after its correct answer was edited.
+export async function regradeQuestion(
+  supabase: SupabaseClient,
+  questionId: string,
+  correctIndex: number,
+) {
+  const answers = () => supabase.from("quiz_answers");
+  const [right, wrong] = await Promise.all([
+    answers()
+      .update({ is_correct: true })
+      .eq("question_id", questionId)
+      .eq("selected_index", correctIndex),
+    answers()
+      .update({ is_correct: false })
+      .eq("question_id", questionId)
+      .neq("selected_index", correctIndex),
+  ]);
+  if (right.error) throw right.error;
+  if (wrong.error) throw wrong.error;
+
+  const { data: affected, error } = await answers()
+    .select("quiz_id")
+    .eq("question_id", questionId);
+  if (error) throw error;
+  if (affected.length === 0) return;
+
+  const { data: quizzes, error: quizzesError } = await supabase
+    .from("quizzes")
+    .select("id, question_ids, quiz_answers(is_correct)")
+    .in("id", affected.map((answer) => answer.quiz_id))
+    .eq("status", "completed");
+  if (quizzesError) throw quizzesError;
+
+  for (const quiz of quizzes) {
+    // Answers disappear with deleted material, so that score can't be worked out again.
+    if (quiz.quiz_answers.length !== quiz.question_ids.length) continue;
+    const { error } = await supabase
+      .from("quizzes")
+      .update(gradeQuiz(quiz.quiz_answers, quiz.question_ids.length))
+      .eq("id", quiz.id);
+    if (error) throw error;
+  }
+}
+
+export function gradeQuiz(answers: { is_correct: boolean }[], total: number) {
+  const correct = answers.filter((answer) => answer.is_correct).length;
+  const score = Math.round((correct / total) * 100);
+  return { score, passed: score >= PASS_SCORE };
 }
